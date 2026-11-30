@@ -36,6 +36,7 @@ namespace FishRPC{
     struct promise_type{ 
       
       T value;
+      std::exception_ptr exception_;
 
       std::coroutine_handle<> fa;
 
@@ -61,12 +62,11 @@ namespace FishRPC{
       final_awaiter final_suspend() noexcept { return {}; }
 
       void return_value(T value){
-        this->value = value;
+        this->value = std::move(value);
       }
 
       void unhandled_exception() noexcept{
-        std::cout << "unhandled_exception" << std::endl;
-        std::terminate();
+        exception_ = std::current_exception();
       }
 
     };
@@ -88,9 +88,14 @@ namespace FishRPC{
       }
 
       T await_resume(){
-        auto v = son_handle.promise().value;
+        if(son_handle.promise().exception_){
+          auto e = son_handle.promise().exception_;
+          son_handle.destroy();
+          std::rethrow_exception(e);
+        }
+        auto v = std::move(son_handle.promise().value);
         son_handle.destroy();
-        return std::move(v);
+        return v;
       }
 
     };
@@ -240,6 +245,7 @@ namespace FishRPC{
     struct promise_type{ 
       
       std::coroutine_handle<> fa;
+      std::exception_ptr exception_;
 
       task get_return_object() noexcept{
         return task{std::coroutine_handle<promise_type>::from_promise(*this)};
@@ -263,8 +269,7 @@ namespace FishRPC{
       final_awaiter final_suspend() noexcept { return {}; }
 
       void unhandled_exception() noexcept{
-        std::cout << "unhandled_exception" << std::endl;
-        std::terminate();
+        exception_ = std::current_exception();
       }
 
       void return_void(){}
@@ -288,6 +293,11 @@ namespace FishRPC{
       }
 
       void await_resume(){
+        if(son_handle.promise().exception_){
+          auto e = son_handle.promise().exception_;
+          son_handle.destroy();
+          std::rethrow_exception(e);
+        }
         son_handle.destroy();
       }
 
