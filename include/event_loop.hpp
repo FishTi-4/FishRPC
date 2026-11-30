@@ -3,6 +3,7 @@
 #include "coroutine.hpp"
 #include <liburing.h>
 #include <unordered_map>
+#include <exception>
 #include <awaitable.hpp>
 
 namespace FishRPC{
@@ -29,6 +30,8 @@ namespace FishRPC{
 
   private:
     io_uring ring_{};
+
+    std::exception_ptr error_;
 
     void handle_task();
     void reap_task();

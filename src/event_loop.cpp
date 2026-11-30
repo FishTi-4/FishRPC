@@ -16,32 +16,62 @@ namespace FishRPC{
     io_uring_queue_exit(&ring_);
   }
 
+  static std::exception_ptr peek_task_exception(task<void>& t){
+    if(!t.handle)
+      return nullptr;
+    auto h = std::coroutine_handle<task<void>::promise_type>::from_address(t.handle.address());
+    return h.promise().exception_;
+  }
+
   void event_loop::run(task<void>&& main_task)
   {
 
-    main_task.resume();
-    if(main_task.is_done()){
-      return;
+    try{
+      main_task.resume();
+    }catch(...){
+      if(!error_)
+        error_ = std::current_exception();
     }
 
-    
     while(true){ 
     
       if(main_task.is_done()){
         break;
       }
 
+      if(error_){
+        break;
+      }
+
       handle_task();
       reap_task();
+    }
+
+    if(error_){
+      std::rethrow_exception(error_);
+    }
+
+    auto e = peek_task_exception(main_task);
+    if(e){
+      std::rethrow_exception(e);
     }
   }
 
   void event_loop::add_task(task<void> task){
     
-    auto& h = task.handle;
-    
-    task.resume();
-    if(h.done())  {
+    try{
+      task.resume();
+    }catch(...){
+      if(!error_)
+        error_ = std::current_exception();
+      return;
+    }
+
+    if(task.is_done()){
+      auto e = peek_task_exception(task);
+      if(e && !error_){
+        error_ = e;
+      }
       return;
     }
 
@@ -68,7 +98,12 @@ namespace FishRPC{
       task->result = cqe->res;
 
       if(task->type == awaitable_base::Type::resume ){
-        task->handle.resume();
+        try{
+          task->handle.resume();
+        }catch(...){
+          if(!error_)
+            error_ = std::current_exception();
+        }
       }
 
       ++ cnt;
@@ -83,6 +118,11 @@ namespace FishRPC{
     for(auto it = tasks_.begin(); it != tasks_.end(); ){
 
       if(it->second.is_done() ){
+        
+        auto e = peek_task_exception(it->second);
+        if(e && !error_){
+          error_ = e;
+        }
         it = tasks_.erase(it);
       }
       else {
