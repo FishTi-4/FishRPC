@@ -1,5 +1,6 @@
 #include "awaitable.hpp"
 
+#include <errno.h>
 
 namespace FishRPC{
 
@@ -83,6 +84,52 @@ namespace FishRPC{
   }
 
   int task_connect::await_resume(){
+    return result;
+  }
+
+
+  task_sleep::task_sleep(io_uring* ring, uint64_t ms)
+  : ring(ring)
+  {
+    ts.tv_sec = static_cast<__kernel_time_t>(ms / 1000);
+    ts.tv_nsec = static_cast<long>((ms % 1000) * 1000000);
+  }
+
+  bool task_sleep::await_ready(){
+    return false;
+  }
+
+  void task_sleep::await_suspend(std::coroutine_handle<> handle){
+    this->handle = handle;
+    io_uring_sqe* sqe = io_uring_get_sqe(ring);
+    io_uring_prep_timeout(sqe, &ts, 0, 0);
+    io_uring_sqe_set_data(sqe, this);
+  }
+
+  int task_sleep::await_resume(){
+    if(result == -ETIME || result == 0)
+      return 0;
+    return result;
+  }
+
+
+  task_fsync::task_fsync(io_uring* ring, int fd)
+  : ring(ring), fd(fd)
+  {
+  }
+
+  bool task_fsync::await_ready(){
+    return false;
+  }
+
+  void task_fsync::await_suspend(std::coroutine_handle<> handle){
+    this->handle = handle;
+    io_uring_sqe* sqe = io_uring_get_sqe(ring);
+    io_uring_prep_fsync(sqe, fd, IORING_FSYNC_DATASYNC);
+    io_uring_sqe_set_data(sqe, this);
+  }
+
+  int task_fsync::await_resume(){
     return result;
   }
 

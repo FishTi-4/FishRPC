@@ -93,4 +93,34 @@ struct task_write : public awaitable_base {
   };
 
 
+  struct task_sleep : public awaitable_base {
+
+    io_uring* ring;
+    __kernel_timespec ts;
+
+    task_sleep(io_uring* ring, uint64_t ms);
+
+    bool await_ready();
+
+    void await_suspend(std::coroutine_handle<> handle);
+
+    int await_resume();
+  };
+
+
+  struct task_fsync : public awaitable_base {
+
+    io_uring* ring;
+    int fd;
+
+    task_fsync(io_uring* ring, int fd);
+
+    bool await_ready();
+
+    void await_suspend(std::coroutine_handle<> handle);
+
+    int await_resume();
+  };
+
+
 } //namespace FishRPC
